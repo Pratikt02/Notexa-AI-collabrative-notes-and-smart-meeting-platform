@@ -12,7 +12,8 @@ const nav = [
   { key: 'ai', label: 'AI Assistant', icon: Sparkles },
 ]
 
-export default function Sidebar({ active, setActive, onExit }) {
+export default function Sidebar({ active, setActive, onExit, user, voiceInUse = false }) {
+  const initials = (user?.name || 'You').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
   return (
     <aside className="w-64 shrink-0 h-screen sticky top-0 flex flex-col border-r"
            style={{ background: 'var(--color-ink)', borderColor: '#2b2d3a' }}>
@@ -22,10 +23,10 @@ export default function Sidebar({ active, setActive, onExit }) {
 
       <div className="px-4 mb-2">
         <div className="rounded-xl px-3 py-2.5 flex items-center gap-2.5" style={{ background: 'var(--color-ink-soft)' }}>
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center font-display font-semibold text-sm" style={{ background: 'var(--color-amber)', color: 'var(--color-ink)' }}>PW</div>
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center font-display font-semibold text-sm" style={{ background: 'var(--color-amber)', color: 'var(--color-ink)' }}>{initials}</div>
           <div className="leading-tight">
-            <p className="text-sm font-semibold" style={{ color: '#f8f5ec' }}>Product Weekly</p>
-            <p className="text-xs font-mono" style={{ color: '#8b8a80' }}>Workspace</p>
+            <p className="text-sm font-semibold" style={{ color: '#f8f5ec' }}>{user?.name || 'My workspace'}</p>
+            <p className="text-xs font-mono truncate max-w-40" style={{ color: '#8b8a80' }}>{user?.email || 'Workspace'}</p>
           </div>
         </div>
       </div>
@@ -45,7 +46,7 @@ export default function Sidebar({ active, setActive, onExit }) {
             >
               <Icon size={17} />
               {label}
-              {key === 'voice' && (
+              {key === 'voice' && voiceInUse && (
                 <span className="ml-auto w-1.5 h-1.5 rounded-full" style={{ background: 'var(--color-teal)' }} />
               )}
             </button>
@@ -58,7 +59,7 @@ export default function Sidebar({ active, setActive, onExit }) {
           <Settings size={17} /> Settings
         </button>
         <button onClick={onExit} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition" style={{ color: '#a5a49a' }}>
-          <LogOut size={17} /> Exit workspace
+          <LogOut size={17} /> Sign out
         </button>
       </div>
     </aside>

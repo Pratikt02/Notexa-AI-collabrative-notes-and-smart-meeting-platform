@@ -5,14 +5,36 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:frontend": "vite",
+    "dev:server": "npm --prefix server run dev",
+    "test:server": "npm --prefix server test",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-link": "^3.35.2",
+    "@tiptap/extension-placeholder": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extension-table-cell": "^3.35.2",
+    "@tiptap/extension-table-header": "^3.35.2",
+    "@tiptap/extension-table-row": "^3.35.2",
+    "@tiptap/extension-task-item": "^3.35.2",
+    "@tiptap/extension-task-list": "^3.35.2",
+    "@tiptap/extension-text-align": "^3.35.2",
+    "@tiptap/extension-underline": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "lucide-react": "^1.31.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "socket.io-client": "4.8.1",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

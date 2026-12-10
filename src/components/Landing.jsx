@@ -35,7 +35,7 @@ const steps = [
   { label: 'Everyone stays aligned', body: 'Presence, notifications, and search keep the whole org moving on the same page.' },
 ]
 
-export default function Landing({ onEnter }) {
+export default function Landing({ onEnter, onLogin }) {
   return (
     <div className="bg-ink text-paper" style={{ background: 'var(--color-ink)' }}>
       {/* Nav */}
@@ -46,13 +46,16 @@ export default function Landing({ onEnter }) {
           <a href="#flow" className="hover:text-white transition">How it works</a>
           <a href="#" className="hover:text-white transition">Pricing</a>
         </nav>
-        <button
-          onClick={onEnter}
-          className="rounded-full px-5 py-2.5 font-semibold text-sm flex items-center gap-1.5 transition hover:-translate-y-0.5"
-          style={{ background: 'var(--color-amber)', color: 'var(--color-ink)' }}
-        >
-          Open workspace <ArrowUpRight size={16} />
-        </button>
+        <div className="flex items-center gap-3">
+          <button onClick={onLogin} className="rounded-full px-4 py-2.5 font-semibold text-sm transition hover:bg-white/5">Sign in</button>
+          <button
+            onClick={onEnter}
+            className="rounded-full px-5 py-2.5 font-semibold text-sm flex items-center gap-1.5 transition hover:-translate-y-0.5"
+            style={{ background: 'var(--color-amber)', color: 'var(--color-ink)' }}
+          >
+            Create account <ArrowUpRight size={16} />
+          </button>
+        </div>
       </header>
 
       {/* Hero */}
