@@ -53,6 +53,12 @@ Open the app on `http://localhost:5173`, sign in, choose **Voice channels**, cre
 
 The Vite development server proxies `/api` and Socket.IO websocket traffic to `http://127.0.0.1:4000` by default. Override this with `VITE_PROXY_TARGET` in the root `.env` if your backend listens elsewhere. Wait for both “MongoDB connected successfully” and “Notexa API listening” before using the frontend. If the backend cannot connect to MongoDB (for example, Atlas reports `querySrv ETIMEOUT`), it exits before opening port 4000; Vite then reports websocket `ECONNRESET` or `ECONNREFUSED`. Check the database hostname, DNS/network access, Atlas IP access list, and credentials, or use a reachable local MongoDB, then restart the backend. The proxy error is a symptom of the backend being unavailable.
 
+## Deploy to Render for multi-device voice
+
+The repository includes `render.yaml` for a single Render web service. It builds the React client and serves it from the same origin as Express and Socket.IO, so all laptops use the same app, API, auth cookies, and signaling server. In Render, create a Blueprint from this repository and supply `MONGO_URI` for a reachable MongoDB database. If the Render service has a different name, update `CLIENT_ORIGIN` in the Blueprint to that service's `https://<service-name>.onrender.com` URL. The generated JWT secrets are set by Render.
+
+For reliable calls between different networks, configure a TURN relay and set `TURN_URLS`, `TURN_USERNAME`, and `TURN_CREDENTIAL` in the Render service environment. Use the TURN provider's secure credential mechanism (prefer time-limited credentials), then redeploy. The app includes Google's public STUN server as a fallback, but STUN cannot relay media through every router/firewall; Render does not provide a TURN relay. Both users should then open the same Render URL, sign in to accounts in the same workspace, and join the same voice room. Browser microphone permission is required. If the service is sleeping or restarting, the first request may take time and active calls disconnect.
+
 ## APIs
 
 - `GET/POST /api/v1/workspaces` — list/create workspaces.

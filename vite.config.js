@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    base: '/Notexa-AI-collabrative-notes-and-smart-meeting-platform/',
+    // Render serves the app from the domain root. Override this at build time
+    // only when deploying under a sub-path (for example, GitHub Pages).
+    base: env.VITE_BASE_PATH || '/',
   }
 })

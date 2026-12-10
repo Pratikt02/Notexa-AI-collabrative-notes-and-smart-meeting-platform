@@ -1,5 +1,7 @@
 import express from 'express'
 import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -25,7 +27,7 @@ function sanitize(value) {
 export const app = express()
 app.disable('x-powered-by')
 if (env.TRUST_PROXY !== '0') app.set('trust proxy', env.TRUST_PROXY === 'true' ? 1 : Number(env.TRUST_PROXY))
-app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"] } } }))
+app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], imgSrc: ["'self'", 'data:', 'blob:'], fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'], connectSrc: ["'self'", 'ws:', 'wss:'], mediaSrc: ["'self'", 'blob:'], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }))
 app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-CSRF-Token'] }))
 app.get('/api/v1/health', (_req, res) => res.json({ status: 'ok' }))
 app.use((req, res, next) => {
@@ -60,5 +62,13 @@ app.use(csrfProtection)
 app.use('/api/v1/auth', authRoutes)
 app.use('/api/v1/workspaces', workspaceRoutes)
 app.use('/api/v1/voice', voiceRoutes)
+if (env.NODE_ENV === 'production') {
+  const clientBuild = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist')
+  app.use(express.static(clientBuild, { index: false, maxAge: '1h' }))
+  app.get('/{*path}', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next()
+    res.sendFile(path.join(clientBuild, 'index.html'), error => { if (error) next(error) })
+  })
+}
 app.use(notFound)
 app.use(errorHandler)
