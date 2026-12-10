@@ -99,7 +99,11 @@ async function append(documentId, userId, rawUpdate, content) {
 
 export const documentCollaborationService = {
   async state(documentId) {
-    const result = await load(String(documentId))
+    const id = String(documentId)
+    // A new collaborator must not read a snapshot while prior accepted updates
+    // are still waiting in the per-document persistence queue.
+    await queues.get(id)?.catch(() => {})
+    const result = await load(id)
     return { update: Y.encodeStateAsUpdate(result.doc), fresh: result.fresh }
   },
   async applyUpdate(documentId, userId, update, content) {

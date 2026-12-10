@@ -66,9 +66,12 @@ export function registerDocumentSocket(io) {
       if (!joinedDocuments.has(documentId) || !(Buffer.isBuffer(update) || update instanceof Uint8Array) || update.byteLength === 0 || update.byteLength > 256 * 1024) return ack({ ok: false, error: 'Invalid or unauthorized update' })
       if (Date.now() - updateWindowStart > 10000) { updateWindowStart = Date.now(); updateCount = 0 }
       if (++updateCount > 120) { socket.emit('doc:error', { documentId, message: 'Too many editing updates; please slow down.' }); return ack({ ok: false, error: 'Rate limited' }) }
+      // Keep collaborators in sync immediately; MongoDB persistence may take
+      // longer and should not add database latency to each keystroke.
+      const persistence = documentCollaborationService.applyUpdate(documentId, socket.data.user.id, update, content)
+      socket.to(roomFor(documentId)).emit('doc:update', { documentId, update })
       try {
-        await documentCollaborationService.applyUpdate(documentId, socket.data.user.id, update, content)
-        socket.to(roomFor(documentId)).emit('doc:update', { documentId, update })
+        await persistence
         ack({ ok: true })
       } catch (error) { socket.emit('doc:error', { documentId, message: error.message }); ack({ ok: false, error: error.message }) }
     })
