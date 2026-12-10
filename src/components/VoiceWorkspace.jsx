@@ -8,6 +8,7 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
   const [channels, setChannels] = useState([])
   const [channelName, setChannelName] = useState('')
   const [participants, setParticipants] = useState([])
+  const participantsRef = useRef([])
   const [joinedChannel, setJoinedChannel] = useState(null)
   const [muted, setMuted] = useState(true)
   const [deafened, setDeafened] = useState(false)
@@ -22,10 +23,17 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
   const socketListenersRef = useRef([])
   const streamRef = useRef(null)
   const peersRef = useRef(new Map())
+  const pendingIceRef = useRef(new Map())
   const audioRef = useRef(new Map())
   const audioContextRef = useRef(null)
   const speakingTimerRef = useRef(null)
   const toggleMicRef = useRef(null)
+
+  function updateParticipants(next) {
+    const list = typeof next === 'function' ? next(participantsRef.current) : next
+    participantsRef.current = list
+    setParticipants(list)
+  }
 
   const micConstraints = useMemo(() => ({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(audioDeviceId ? { deviceId: { exact: audioDeviceId } } : {}) }, video: false }), [audioDeviceId])
 
@@ -96,6 +104,7 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
   async function createPeer(peerId, iceServers) {
     if (peersRef.current.has(peerId)) return peersRef.current.get(peerId)
     const pc = new RTCPeerConnection({ iceServers })
+    pc.__peerId = peerId
     peersRef.current.set(peerId, pc)
     for (const track of streamRef.current.getTracks()) pc.addTrack(track, streamRef.current)
     pc.onicecandidate = event => { if (event.candidate) socketRef.current?.emit('voice:ice', { to: peerId, candidate: event.candidate.toJSON() }) }
@@ -103,20 +112,37 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
       let audio = audioRef.current.get(peerId)
       if (!audio) { audio = new Audio(); audio.autoplay = true; audioRef.current.set(peerId, audio) }
       audio.srcObject = event.streams[0]
-      audio.muted = deafened || participants.find(person => person.userId === pc.__userId)?.microphoneStatus === 'muted'
+      audio.muted = deafened || participantsRef.current.find(person => person.userId === pc.__userId)?.microphoneStatus === 'muted'
       if (audioDeviceId && audio.setSinkId) audio.setSinkId(audioDeviceId).catch(() => {})
+      audio.play().catch(() => setError('Your browser blocked incoming audio. Click the page, then rejoin the voice room.'))
     }
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') { pc.restartIce(); setNotice('Reconnecting audio…') }
     }
     return pc
   }
+  async function setPeerRemoteDescription(pc, description) {
+    await pc.setRemoteDescription(description)
+    const pending = pendingIceRef.current.get(pc.__peerId) || []
+    pendingIceRef.current.delete(pc.__peerId)
+    for (const candidate of pending) await pc.addIceCandidate(candidate).catch(() => {})
+  }
+  async function addPeerIceCandidate(peerId, candidate) {
+    const pc = peersRef.current.get(peerId)
+    if (!pc || !pc.remoteDescription) {
+      const pending = pendingIceRef.current.get(peerId) || []
+      pending.push(candidate)
+      pendingIceRef.current.set(peerId, pending)
+      return
+    }
+    await pc.addIceCandidate(candidate).catch(() => {})
+  }
   async function handleOffer({ from, description }) {
     const iceServers = await loadIceServers()
     const pc = await createPeer(from, iceServers)
     pc.__peerId = from
-    pc.__userId = participants.find(person => person.socketId === from)?.userId
-    await pc.setRemoteDescription(description)
+    pc.__userId = participantsRef.current.find(person => person.socketId === from)?.userId
+    await setPeerRemoteDescription(pc, description)
     const answer = await pc.createAnswer(); await pc.setLocalDescription(answer)
     socketRef.current.emit('voice:answer', { to: from, description: pc.localDescription.toJSON() })
   }
@@ -139,7 +165,7 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
       socketRef.current = socket
       const listen = (event, handler) => { socket.on(event, handler); socketListenersRef.current.push([event, handler]) }
       listen('connect_error', e => setError(`Voice connection failed: ${e.message}`))
-      listen('voice:participants', setParticipants)
+      listen('voice:participants', updateParticipants)
       listen('voice:peer-list', async peerList => {
         const iceServers = await loadIceServers()
         for (const peer of peerList) {
@@ -150,24 +176,24 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
           }
         }
       })
-      listen('voice:participant-joined', person => { setParticipants(list => list.some(p => p.userId === person.userId) ? list : [...list, person]); setNotice(`${person.name} joined`); socket.emit('voice:request-peers') })
-      listen('voice:participant-left', person => { setParticipants(list => list.filter(p => p.userId !== person.userId)); for (const [peerId, pc] of peersRef.current) { if (pc.__userId === person.userId || peerId === person.socketId) { pc.close(); peersRef.current.delete(peerId); audioRef.current.get(peerId)?.pause(); audioRef.current.delete(peerId) } } setNotice('A participant left') })
+      listen('voice:participant-joined', person => { updateParticipants(list => list.some(p => p.userId === person.userId) ? list : [...list, person]); setNotice(`${person.name} joined`); socket.emit('voice:request-peers') })
+      listen('voice:participant-left', person => { updateParticipants(list => list.filter(p => p.userId !== person.userId)); for (const [peerId, pc] of peersRef.current) { if (pc.__userId === person.userId || peerId === person.socketId) { pc.close(); peersRef.current.delete(peerId); audioRef.current.get(peerId)?.pause(); audioRef.current.delete(peerId) } } setNotice('A participant left') })
       listen('voice:mic', ({ userId, muted: remoteMuted, serverMuted = false }) => {
-        setParticipants(list => list.map(p => p.userId === userId ? { ...p, microphoneStatus: remoteMuted ? 'muted' : 'unmuted', serverMuted } : p))
+        updateParticipants(list => list.map(p => p.userId === userId ? { ...p, microphoneStatus: remoteMuted ? 'muted' : 'unmuted', serverMuted } : p))
         for (const [peerId, pc] of peersRef.current) if (pc.__userId === userId) {
           const audio = audioRef.current.get(peerId)
           if (audio) audio.muted = deafened || remoteMuted
         }
       })
-      listen('voice:speaking', ({ userId, speaking: active }) => setParticipants(list => list.map(p => p.userId === userId ? { ...p, speaking: active } : p)))
+      listen('voice:speaking', ({ userId, speaking: active }) => updateParticipants(list => list.map(p => p.userId === userId ? { ...p, speaking: active } : p)))
       listen('voice:offer', async payload => { try { await handleOffer(payload) } catch (e) { setError(`Could not connect audio: ${e.message}`) } })
-      listen('voice:answer', async ({ from, description }) => { const pc = peersRef.current.get(from); if (pc) await pc.setRemoteDescription(description) })
-      listen('voice:ice', async ({ from, candidate }) => { const pc = peersRef.current.get(from); if (pc && candidate) await pc.addIceCandidate(candidate).catch(() => {}) })
+      listen('voice:answer', async ({ from, description }) => { const pc = peersRef.current.get(from); if (pc) await setPeerRemoteDescription(pc, description) })
+      listen('voice:ice', async ({ from, candidate }) => { if (candidate) await addPeerIceCandidate(from, candidate) })
       setError('')
       socket.emit('voice:join', { channelId: channel._id }, async result => {
         if (!result?.ok) { setError(result?.error || 'Could not join voice channel'); stream.getTracks().forEach(track => track.stop()); return }
         setJoinedChannel(channel)
-        setParticipants(result.participants)
+        updateParticipants(result.participants)
       })
     } catch (e) {
       streamRef.current?.getTracks().forEach(track => track.stop()); streamRef.current = null
@@ -181,11 +207,12 @@ export default function VoiceWorkspace({ user, socket: sharedSocket, initialWork
     socketListenersRef.current = []
     socketRef.current = null
     peersRef.current.forEach(pc => pc.close()); peersRef.current.clear()
+    pendingIceRef.current.clear()
     audioRef.current.forEach(audio => { audio.pause(); audio.srcObject = null }); audioRef.current.clear()
     streamRef.current?.getTracks().forEach(track => track.stop()); streamRef.current = null
     audioContextRef.current?.close().catch(() => {}); audioContextRef.current = null
     clearInterval(speakingTimerRef.current)
-    setSpeaking(false); setJoinedChannel(null); setParticipants([]); setMuted(true); setDeafened(false)
+    setSpeaking(false); setJoinedChannel(null); updateParticipants([]); setMuted(true); setDeafened(false)
   }
   function toggleMic() {
     const nextMuted = !muted
